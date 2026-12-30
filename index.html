@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>主機狀態</title>
+<link rel="icon" href="data:,">
+<script>try{const t=localStorage.getItem("osmon-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
+<meta name="description" content="Linux 主機即時監控：主機、GPU、Ollama 與 Langfuse、Podman 容器，旁邊可以問 Open WebUI。">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#f2f2f7,#000);--cell:light-dark(#fff,#1c1c1e);--label:light-dark(#000,#fff);
+--label-2:light-dark(rgba(60,60,67,.73),rgba(235,235,245,.6));--sep:light-dark(rgba(60,60,67,.29),rgba(84,84,88,.6));
+--fill:light-dark(rgba(120,120,128,.12),rgba(120,120,128,.24));--pill:light-dark(#fff,#636366);
+--accent:light-dark(#007aff,#0a84ff);--accent-text:light-dark(#0062ce,#3f9eff);--accent-fill:light-dark(#0071ec,#0974df);
+--ok:light-dark(#1e7a34,#30d158);--warn:light-dark(#a05a00,#ffb340);--bad:light-dark(#d70015,#ff6961);
+--ok-bar:light-dark(#34c759,#30d158);--warn-bar:light-dark(#ff9500,#ff9f0a);--bad-bar:light-dark(#ff3b30,#ff453a);
+--glass:light-dark(rgba(242,242,247,.72),rgba(18,18,20,.66));--glass-edge:light-dark(rgba(255,255,255,.8),rgba(255,255,255,.12));
+--font:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang TC","Microsoft JhengHei","Segoe UI",sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{font-size:100%;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--label);font:1.0625rem/1.4 var(--font);-webkit-font-smoothing:antialiased;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+h1,h2,h3,p{margin:0}
+.sub{color:var(--label-2)}
+.num{font-variant-numeric:tabular-nums}
+.card{background:var(--cell);border-radius:22px;padding:16px}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px;border-radius:8px}
+.glass{background:var(--glass);-webkit-backdrop-filter:blur(24px) saturate(180%);backdrop-filter:blur(24px) saturate(180%);box-shadow:inset 0 .5px 0 var(--glass-edge)}
+.press{transition:transform .1s ease-out,opacity .1s ease-out}
+.press.down{transform:scale(.97);opacity:.8}
+@media (prefers-reduced-transparency:reduce){.glass{background:var(--cell);-webkit-backdrop-filter:none;backdrop-filter:none}}
+@media (prefers-contrast:more){:root{--label-2:light-dark(rgba(60,60,67,.85),rgba(235,235,245,.8));--sep:light-dark(rgba(60,60,67,.6),rgba(235,235,245,.45))}.glass{background:var(--cell)}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.split{min-height:100dvh}
+.sidebar{display:none}
+.top{position:sticky;top:0;z-index:15;padding:calc(env(safe-area-inset-top) + 8px) 16px 10px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.top::before{content:"";position:absolute;inset:0 0 -14px;z-index:-1;opacity:var(--edge,0);background:var(--glass);-webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%);-webkit-mask:linear-gradient(#000 70%,transparent);mask:linear-gradient(#000 70%,transparent);transition:opacity .2s}
+@media (prefers-reduced-transparency:reduce){.top::before{background:var(--bg);backdrop-filter:none;-webkit-backdrop-filter:none}}
+.top .mini{font-weight:600;opacity:var(--mini,0);transition:opacity .2s}
+.status{display:flex;align-items:center;gap:2px;font-size:.8125rem;margin-inline-start:auto}
+.live{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok-bar);margin-inline-end:6px}
+.live.off{background:var(--label-2)}
+.btn-plain{flex:none;white-space:nowrap;min-height:44px;min-width:44px;padding:0 8px;border:0;background:none;color:var(--accent-text);font:400 1.0625rem/1 var(--font);cursor:pointer;border-radius:10px}
+.btn-plain.icon{display:inline-flex;align-items:center;justify-content:center;padding:0}
+.btn-plain.icon svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+main{max-width:980px;margin:0 auto;padding:4px 16px calc(env(safe-area-inset-bottom) + 112px)}
+.tabbar{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 8px);transform:translateX(-50%);z-index:20;display:flex;padding:4px;border-radius:30px;width:min(96vw,420px)}
+.tabbar .knob{position:absolute;top:4px;bottom:4px;left:0;border-radius:24px;background:var(--fill);will-change:transform}
+.nav{position:relative;flex:1;min-height:50px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:0;background:none;border-radius:24px;color:var(--label-2);font:500 .6875rem/1 var(--font);letter-spacing:.01em;text-decoration:none}
+.nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.nav[aria-current=page]{color:var(--accent-text)}
+.nav .dot{position:absolute;top:6px;right:calc(50% - 18px);width:8px;height:8px;border-radius:50%;background:var(--bad-bar);display:none}
+.nav.alert .dot{display:block}
+@media (min-width:900px){
+ .split{display:grid;grid-template-columns:240px minmax(0,1fr)}
+ .tabbar{display:none}
+ .sidebar{display:flex;flex-direction:column;gap:2px;position:sticky;top:0;height:100dvh;padding:24px 12px;border-radius:0}
+ .sidebar .label{font-size:.8125rem;color:var(--label-2);font-weight:600;padding:4px 12px 10px}
+ .sidebar .nav{flex:none;flex-direction:row;justify-content:flex-start;gap:12px;min-height:44px;padding:0 12px;border-radius:10px;font:400 1.0625rem/1 var(--font);letter-spacing:0;color:var(--label)}
+ .sidebar .nav svg{color:var(--accent-text);width:22px;height:22px}
+ .sidebar .nav[aria-current=page]{background:var(--fill);font-weight:600}
+ .sidebar .nav .dot{position:static;margin-inline-start:auto}
+ .sidebar .links{margin-top:auto;display:flex;flex-direction:column;gap:2px;padding-top:12px;border-top:.5px solid var(--sep)}
+ .sidebar .links a{min-height:40px;display:flex;align-items:center;padding:0 12px;border-radius:10px;color:var(--accent-text);text-decoration:none;font-size:.9375rem}
+ .top{padding:16px 32px 12px}
+ main{padding:4px 32px 48px}
+}
+</style>
+<div class="split">
+<nav class="sidebar glass" aria-label="區段"><div class="label">主機狀態</div><div id="side"></div><div class="links" id="links-side"></div></nav>
+<div>
+<header class="top" id="top">
+  <span class="mini" id="mini" aria-hidden="true"></span>
+  <div class="status sub"><span class="live off" id="live" aria-hidden="true"></span><span id="upd" aria-live="polite">連線中…</span>
+    <button class="btn-plain press" id="pause" type="button" aria-pressed="false">暫停</button>
+    <button class="btn-plain press icon" id="theme" type="button"></button></div>
+</header>
+<main>
+
+<style>
+.banner{display:none;background:var(--cell);border-radius:14px;padding:6px 8px 6px 16px;margin:0 0 16px;align-items:center;justify-content:space-between;gap:12px;font-size:.9375rem}
+.banner.on{display:flex}
+.view{display:none}.view.on{display:block}
+.view.in{animation:vin .38s cubic-bezier(.32,.72,0,1) both}
+@keyframes vin{from{opacity:0;transform:translateX(calc(var(--dir,1) * 24px))}}
+@media (prefers-reduced-motion:reduce){.view.in{animation:vfade .2s both!important}@keyframes vfade{from{opacity:0}}}
+.head{margin:8px 0 20px}
+.head h1{font-size:2.125rem;line-height:1.12;font-weight:700;letter-spacing:-.022em}
+.head p{font-size:1.25rem;line-height:1.4;letter-spacing:-.008em;margin-top:8px;max-width:34em}
+.sec{font-size:1.25rem;font-weight:600;letter-spacing:-.01em;margin:24px 0 10px}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,160px),1fr))}
+.grid2{display:grid;gap:16px}
+@media (min-width:700px){.grid2{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+/* 狀態清單 */
+.alerts{list-style:none;margin:0 0 16px;padding:0;display:grid;gap:8px}
+.alerts li{display:flex;gap:10px;align-items:flex-start;background:var(--cell);border-radius:14px;padding:12px 14px;font-size:.9375rem}
+.alerts .ic{flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;color:#fff;font:700 .8125rem/1 var(--font)}
+.alerts .bad .ic{background:var(--bad-bar)}.alerts .warn .ic{background:var(--warn-bar);color:#000}
+.alerts b{font-weight:600}
+/* 量表卡 */
+.meter span.t{font-size:.8125rem;color:var(--label-2)}
+.meter b{display:block;font-size:clamp(1.375rem,5.6vw,1.75rem);line-height:1.15;font-weight:700;letter-spacing:-.015em;margin:4px 0 2px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.meter b small{font-size:.9375rem;font-weight:500;color:var(--label-2);margin-inline-start:4px;letter-spacing:0}
+.meter .s{font-size:.8125rem;color:var(--label-2)}
+.bar{height:6px;border-radius:3px;background:var(--fill);margin:8px 0 6px;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:3px;background:var(--ok-bar);transition:width .5s cubic-bezier(.32,.72,0,1)}
+.bar i.warn{background:var(--warn-bar)}.bar i.bad{background:var(--bad-bar)}
+.tag{display:inline-block;font-size:.75rem;font-weight:600;padding:2px 8px;border-radius:9px;background:var(--fill);white-space:nowrap}
+.tag.ok{color:var(--ok)}.tag.warn{color:var(--warn)}.tag.bad{color:var(--bad)}
+/* 列表 */
+.rows{list-style:none;margin:0;padding:0}
+.row{position:relative;display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px;padding:10px 0}
+.row+.row::before{content:"";position:absolute;top:0;left:0;right:0;height:.5px;background:var(--sep)}
+.row .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .n small{display:block;font-size:.8125rem;color:var(--label-2);overflow:hidden;text-overflow:ellipsis}
+.row .v{font-variant-numeric:tabular-nums;white-space:nowrap;text-align:end}
+.row .v small{display:block;font-size:.8125rem;color:var(--label-2)}
+.row.meterrow{display:block}
+.row.meterrow .l{display:flex;justify-content:space-between;gap:12px}
+.list-card{padding:2px 16px}
+.empty{color:var(--label-2);font-size:.9375rem;padding:12px 0}
+.links-inline{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+.links-inline a{min-height:36px;display:inline-flex;align-items:center;padding:0 14px;border-radius:18px;background:var(--fill);color:var(--accent-text);text-decoration:none;font-size:.9375rem}
+@media (min-width:900px){.links-inline{display:none}}
+/* 圖表 */
+.chart-card .top2{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.segw{overflow-x:auto;scrollbar-width:none;max-width:100%}
+.seg{position:relative;display:inline-flex;padding:2px;border-radius:10px;background:var(--fill);gap:2px}
+.seg .knob{position:absolute;top:2px;bottom:2px;left:0;border-radius:8px;background:var(--pill);box-shadow:0 1px 2px rgba(0,0,0,.12),0 3px 8px rgba(0,0,0,.06);will-change:transform}
+.seg button{position:relative;min-height:32px;padding:0 12px;border:0;background:none;color:var(--label);font:500 .875rem/1 var(--font);cursor:pointer;border-radius:8px;white-space:nowrap}
+.seg button::before{content:"";position:absolute;inset:-6px -1px}
+.seg button[aria-pressed=true]{font-weight:600}
+.plot{position:relative;height:200px;margin-top:16px;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.plot svg{display:block;width:100%;height:100%;overflow:visible}
+.plot .tip{position:absolute;top:-6px;left:0;padding:4px 10px;border-radius:10px;background:var(--label);color:var(--cell);font:600 .8125rem/1.3 var(--font);white-space:nowrap;pointer-events:none;opacity:0;font-variant-numeric:tabular-nums}
+.plot .cur{position:absolute;top:22px;bottom:20px;width:1px;background:var(--label-2);opacity:0;pointer-events:none}
+.leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:.8125rem;color:var(--label-2);margin-top:8px}
+.leg i{display:inline-block;width:12px;height:3px;border-radius:2px;vertical-align:middle;margin-inline-end:5px}
+.chart-sum{font-size:.9375rem;margin-top:2px}
+</style>
+<div class="banner" id="err" role="alert"><span>⚠︎ <span id="err-t"></span></span><button class="btn-plain press" id="retry" type="button">重試</button></div>
+
+<section class="view" id="overview" aria-labelledby="t-ov">
+  <div class="head"><h1 id="t-ov">總覽</h1><p id="headline">讀取中…</p></div>
+  <ul class="alerts" id="alerts"></ul>
+  <div class="grid" id="meters"></div>
+  <div class="card chart-card" style="margin-top:16px">
+    <div class="top2"><h2 class="sec" style="margin:0">過去 1 小時</h2><div class="segw"><div class="seg" id="series" role="group" aria-label="圖表"><span class="knob" aria-hidden="true"></span></div></div></div>
+    <p class="chart-sum sub" id="chart-sum"></p>
+    <div class="plot" id="plot" tabindex="0" role="img"><svg id="svg" aria-hidden="true"></svg><span class="cur" id="cur"></span><span class="tip" id="tip"></span></div>
+    <div class="leg" id="leg"></div>
+  </div>
+  <div class="grid2" style="margin-top:16px">
+    <div class="card"><h2 class="sec" style="margin-top:0">已載入的模型</h2><ul class="rows" id="ov-models"></ul></div>
+    <div class="card"><h2 class="sec" style="margin-top:0">資源用最多的容器</h2><ul class="rows" id="ov-cts"></ul></div>
+  </div>
+  <div class="links-inline" id="links-inline"></div>
+</section>
+
+<section class="view" id="host" aria-labelledby="t-host">
+  <div class="head"><h1 id="t-host">主機</h1><p id="host-head"></p></div>
+  <div class="grid" id="host-meters"></div>
+  <h2 class="sec">檔案系統</h2><div class="card list-card"><ul class="rows" id="fs"></ul></div>
+  <div class="grid2">
+    <div><h2 class="sec">溫度</h2><div class="card list-card"><ul class="rows" id="temps"></ul></div></div>
+    <div><h2 class="sec">壓力（PSI，等待比例）</h2><div class="card list-card"><ul class="rows" id="psi"></ul></div></div>
+    <div><h2 class="sec">磁碟 I/O</h2><div class="card list-card"><ul class="rows" id="disks"></ul></div></div>
+    <div><h2 class="sec">網路</h2><div class="card list-card"><ul class="rows" id="nets"></ul></div></div>
+    <div><h2 class="sec">硬碟健康（SMART）</h2><div class="card list-card"><ul class="rows" id="smart"></ul></div></div>
+    <div><h2 class="sec">資料來源（Prometheus 抓取）</h2><div class="card list-card"><ul class="rows" id="targets"></ul></div></div>
+  </div>
+</section>
+
+<section class="view" id="gpu" aria-labelledby="t-gpu">
+  <div class="head"><h1 id="t-gpu">GPU</h1><p id="gpu-head"></p></div>
+  <div class="grid2" id="gpus"></div>
+  <h2 class="sec">正在用 GPU 的程式</h2><div class="card list-card"><ul class="rows" id="procs"></ul></div>
+</section>
+
+<section class="view" id="llm" aria-labelledby="t-llm">
+  <div class="head"><h1 id="t-llm">LLM</h1><p id="llm-head"></p></div>
+  <div class="grid" id="llm-meters"></div>
+  <div class="grid2">
+    <div><h2 class="sec">已載入的模型</h2><div class="card list-card"><ul class="rows" id="models"></ul></div></div>
+    <div><h2 class="sec">誰在用（過去 1 小時）</h2><div class="card list-card"><ul class="rows" id="callers"></ul></div></div>
+    <div><h2 class="sec">生成速度（1 小時平均）</h2><div class="card list-card"><ul class="rows" id="tps"></ul></div></div>
+    <div><h2 class="sec">Langfuse</h2><div class="card list-card"><ul class="rows" id="lf"></ul></div></div>
+  </div>
+</section>
+
+<section class="view" id="containers" aria-labelledby="t-ct">
+  <div class="head"><h1 id="t-ct">容器</h1><p id="ct-head"></p></div>
+  <div class="card list-card"><ul class="rows" id="cts"></ul></div>
+  <div class="grid2">
+    <div><h2 class="sec">服務記憶體前 10</h2><div class="card list-card"><ul class="rows" id="svc-mem"></ul></div></div>
+    <div><h2 class="sec">服務 CPU 前 10</h2><div class="card list-card"><ul class="rows" id="svc-cpu"></ul></div></div>
+  </div>
+</section>
+<p class="sub" style="font-size:.8125rem;margin-top:16px">資料來自 Prometheus（node、nvidia、ollama-proxy、podman、systemd、smartctl exporter），每 15 秒更新。</p>
+</main>
+</div>
+
+<style>
+.chat{display:flex;flex-direction:column;background:var(--cell)}
+.chat header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 8px 8px 16px}
+.chat header h2{font-size:1.0625rem;font-weight:600}
+.chat header small{display:block;font-size:.75rem;color:var(--label-2);font-weight:400;margin-top:2px}
+.chat .grab{display:none}
+.log{flex:1;overflow-y:auto;padding:4px 16px 12px;display:flex;flex-direction:column;gap:10px;overscroll-behavior:contain}
+.msg{max-width:88%;padding:9px 13px;border-radius:18px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:1rem;line-height:1.45}
+.msg.u{align-self:flex-end;background:var(--accent-fill);color:#fff;border-bottom-right-radius:6px}
+.msg.a .st{font-size:.8125rem;color:var(--label-2);margin:0}
+.msg.a h4{font-size:1rem;margin:6px 0 2px}.msg.a p{margin:0 0 6px}.msg.a ul,.msg.a ol{margin:2px 0 6px;padding-inline-start:20px}.msg.a code{font:.875em ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--fill);padding:1px 5px;border-radius:5px}.msg.a pre{white-space:pre-wrap;background:var(--fill);padding:8px 10px;border-radius:10px;margin:4px 0}.msg.a pre code{background:none;padding:0}
+.msg.a{white-space:normal;align-self:flex-start;background:var(--fill);border-bottom-left-radius:6px}
+.msg.a.wait::after{content:"…";animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{opacity:.2}}
+.msg.err{background:none;color:var(--bad);padding-inline:0}
+.chips{display:flex;flex-wrap:wrap;gap:8px;padding:0 16px 10px}
+.chip{min-height:36px;padding:0 14px;border-radius:18px;border:0;background:var(--fill);color:var(--accent-text);font:400 .9375rem/1 var(--font);cursor:pointer}
+.ask{display:flex;gap:8px;align-items:flex-end;padding:8px 12px calc(env(safe-area-inset-bottom) + 10px);border-top:.5px solid var(--sep)}
+.ask[hidden]{display:none}
+.ask textarea{flex:1;resize:none;min-height:40px;max-height:140px;padding:9px 14px;border:0;border-radius:20px;background:var(--fill);color:var(--label);font:400 1rem/1.4 var(--font)}
+.ask textarea::placeholder{color:var(--label-2)}
+.send{flex:none;width:44px;height:44px;border-radius:50%;border:0;background:var(--accent-fill);color:#fff;display:grid;place-items:center;cursor:pointer}
+.send svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.setup{padding:8px 0;font-size:.9375rem;color:var(--label-2)}
+.fab{position:fixed;right:16px;bottom:calc(env(safe-area-inset-bottom) + 80px);z-index:21;display:flex;align-items:center;gap:6px;min-height:48px;padding:0 18px;border:0;border-radius:24px;color:var(--accent-text);font:600 1rem/1 var(--font);cursor:pointer;box-shadow:0 4px 18px rgba(0,0,0,.12)}
+.fab svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
+.scrim{position:fixed;inset:0;z-index:29;background:rgba(0,0,0,.32);opacity:0;pointer-events:none;transition:opacity .25s}
+.scrim.on{opacity:1;pointer-events:auto}
+@media (max-width:1199px){
+  .chat{position:fixed;z-index:30;left:0;right:0;bottom:0;height:min(82dvh,720px);border-radius:22px 22px 0 0;box-shadow:0 -8px 30px rgba(0,0,0,.18);transform:translateY(110%);visibility:hidden;will-change:transform}
+  .chat.open{visibility:visible}
+  .chat .grab{display:block;width:36px;height:5px;border-radius:3px;background:var(--sep);margin:8px auto 0}
+  .chat .drag{touch-action:none;cursor:grab}
+}
+@media (min-width:900px) and (max-width:1199px){.chat{left:auto;right:16px;width:420px;bottom:16px;border-radius:22px}.fab{bottom:24px;right:24px}}
+@media (min-width:1200px){
+  .split{grid-template-columns:240px minmax(0,1fr) 380px}
+  .chat{position:sticky;top:0;height:100dvh;border-left:.5px solid var(--sep)}
+  .chat .close,.fab,.scrim{display:none!important}
+}
+</style>
+<aside class="chat" id="chat" aria-label="維運助手">
+  <div class="drag" id="drag"><span class="grab" aria-hidden="true"></span>
+  <header><h2>問問看<small id="chat-sub">用你的 Open WebUI 模型，看的是這頁的即時數字</small></h2>
+    <button class="btn-plain press icon close" id="chat-x" type="button" aria-label="關閉"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header></div>
+  <div class="log" id="log" aria-live="polite"></div>
+  <div class="chips" id="chips"></div>
+  <form class="ask" id="ask"><textarea id="q" rows="1" placeholder="例如：現在有什麼異常？" aria-label="問題"></textarea>
+    <button class="send press" id="send" type="submit" aria-label="送出"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></form>
+</aside>
+</div>
+<div class="scrim" id="scrim"></div>
+<button class="fab glass press" id="fab" type="button" aria-controls="chat" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>問問看</button>
+<nav class="tabbar glass" aria-label="區段" id="tabs"><span class="knob" aria-hidden="true"></span></nav>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const RM=matchMedia('(prefers-reduced-motion: reduce)');
+const GB=b=>b==null?'—':b>=2**40?(b/2**40).toFixed(1)+' TB':b>=2**30?(b/2**30).toFixed(1)+' GB':(b/2**20).toFixed(0)+' MB';
+const RATE=b=>b==null?'—':b>=2**20?(b/2**20).toFixed(1)+' MB/s':b>=2**10?(b/2**10).toFixed(0)+' KB/s':b.toFixed(0)+' B/s';
+const P=(v,d=0)=>v==null?'—':(v).toFixed(d)+'%';
+const AGO=s=>s<90?`${Math.round(s)} 秒`:s<5400?`${Math.round(s/60)} 分`:s<172800?`${Math.round(s/3600)} 小時`:`${Math.round(s/86400)} 天`;
+const lvl=(v,w,b)=>v==null?'':v>=b?'bad':v>=w?'warn':'';
+const LV={bad:'異常',warn:'注意','':'正常'};
+
+/* ---------- Spring：damping ratio + response（秒），可打斷 ---------- */
+class Spring{
+  constructor(x,{damping=1,response=.35}={},on){this.x=this.t=x;this.v=0;this.d=damping;this.r=response;this.on=on;this.raf=0}
+  to(t,{damping,response,velocity}={}){this.t=t;if(damping!=null)this.d=damping;if(response!=null)this.r=response;if(velocity!=null)this.v=velocity;
+    if(RM.matches){this.set(t);return}if(!this.raf){this.last=performance.now();this.raf=requestAnimationFrame(n=>this.tick(n))}}
+  set(x){cancelAnimationFrame(this.raf);this.raf=0;this.x=this.t=x;this.v=0;this.on(x)}
+  tick(now){let dt=Math.min((now-this.last)/1000,1/30);this.last=now;const k=(2*Math.PI/this.r)**2,c=4*Math.PI*this.d/this.r;
+    for(let i=0;i<4;i++){const h=dt/4;this.v+=(-k*(this.x-this.t)-c*this.v)*h;this.x+=this.v*h}this.on(this.x);
+    if(Math.abs(this.x-this.t)<.05&&Math.abs(this.v)<.05){this.x=this.t;this.v=0;this.on(this.x);this.raf=0;return}
+    this.raf=requestAnimationFrame(n=>this.tick(n))}
+}
+const rb=(o,d,c=.55)=>o*d*c/(d+c*o);
+document.addEventListener('pointerdown',e=>{const p=e.target.closest('.press,.nav,.seg button');if(!p)return;p.classList.add('down');
+  const up=()=>{p.classList.remove('down');removeEventListener('pointerup',up);removeEventListener('pointercancel',up)};addEventListener('pointerup',up);addEventListener('pointercancel',up)});
+function knob(box){const k=box.querySelector('.knob');let w=0;
+  const sx=new Spring(0,{damping:1,response:.32},x=>k.style.transform=`translateX(${x}px)`),sw=new Spring(0,{damping:1,response:.32},v=>k.style.width=v+'px');
+  return (el,instant)=>{if(!el){k.style.opacity=0;return}k.style.opacity=1;const b=box.getBoundingClientRect(),r=el.getBoundingClientRect();
+    const x=r.left-b.left+box.scrollLeft,wid=r.width;if(instant||!w){sx.set(x);sw.set(wid)}else{sx.to(x);sw.to(wid)}w=wid}}
+
+/* ---------- 導覽 ---------- */
+const ICON={overview:'<path d="M3 12h4l3-8 4 16 3-8h4"/>',host:'<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+  gpu:'<rect x="2" y="7" width="20" height="10" rx="2"/><circle cx="8" cy="12" r="2.2"/><circle cx="16" cy="12" r="2.2"/>',
+  llm:'<path d="M12 3l2.2 5.3L20 9l-4.4 3.8L17 19l-5-3-5 3 1.4-6.2L4 9l5.8-.7z"/>',containers:'<path d="M3 7l9-4 9 4-9 4zM3 7v10l9 4 9-4V7M12 11v10"/>'};
+const VIEWS=[['overview','總覽'],['host','主機'],['gpu','GPU'],['llm','LLM'],['containers','容器']];
+const navHTML=VIEWS.map(([id,t])=>`<a class="nav" href="#${id}" data-v="${id}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[id]}</svg>${t}<span class="dot" aria-hidden="true"></span></a>`).join('');
+$('side').innerHTML=navHTML;$('tabs').insertAdjacentHTML('beforeend',navHTML);
+const tabKnob=knob($('tabs'));let curView=null;
+function route(){const v=VIEWS.some(x=>'#'+x[0]===location.hash)?location.hash.slice(1):'overview';
+  const from=VIEWS.findIndex(x=>x[0]===curView),to=VIEWS.findIndex(x=>x[0]===v);
+  document.querySelectorAll('.view').forEach(s=>{const on=s.id===v;s.classList.toggle('on',on);s.classList.remove('in');
+    if(on&&curView&&curView!==v){s.style.setProperty('--dir',to>from?1:-1);void s.offsetWidth;s.classList.add('in')}});
+  document.querySelectorAll('.nav').forEach(a=>a.dataset.v===v?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
+  tabKnob($('tabs').querySelector(`[data-v="${v}"]`),!curView);if(curView&&curView!==v)scrollTo(0,0);
+  $('mini').textContent=VIEWS[to][1];curView=v;if(v==='overview')drawChart()}
+addEventListener('hashchange',route);
+const onScroll=()=>{const y=scrollY;$('top').style.setProperty('--edge',Math.min(y/24,1));$('top').style.setProperty('--mini',Math.min(Math.max((y-40)/30,0),1))};
+addEventListener('scroll',onScroll,{passive:true});
+
+/* ---------- 資料工具 ---------- */
+let S=null;
+const I=k=>S?.i?.[k]||[];
+const one=k=>I(k)[0]?.v??null;
+const by=(k,l)=>Object.fromEntries(I(k).map(r=>[r.m[l]??'',r.v]));
+const gpuNames=()=>[...new Set(I('gpu_mem_total').map(r=>r.m.name))];
+const gv=(k,n)=>I(k).find(r=>r.m.name===n)?.v??null;
+const meter=(t,val,unit,sub,pct,cls)=>`<div class="card meter"><span class="t">${esc(t)}</span><b>${val}${unit?`<small>${unit}</small>`:''}</b>${pct==null?'':`<div class="bar"><i class="${cls||''}" style="width:${Math.min(Math.max(pct,0),100)}%"></i></div>`}<span class="s">${sub||''}</span></div>`;
+const row=(n,v,ns='',vs='')=>`<li class="row"><span class="n">${n}${ns?`<small>${ns}</small>`:''}</span><span class="v">${v}${vs?`<small>${vs}</small>`:''}</span></li>`;
+const mrow=(n,v,pct,cls,sub='')=>`<li class="row meterrow"><div class="l"><span class="n">${n}</span><span class="v">${v}</span></div><div class="bar"><i class="${cls}" style="width:${Math.min(Math.max(pct,0),100)}%"></i></div>${sub?`<small class="sub" style="font-size:.8125rem">${sub}</small>`:''}</li>`;
+const tag=(c,t)=>`<span class="tag ${c||'ok'}">${t}</span>`;
+const empty=t=>`<li class="empty">${t}</li>`;
+const CT_STATE=['已建立','初始化','執行中','已停止','暫停','已結束','移除中','停止中'];
+
+/* ---------- 檢查異常（門檻與 Grafana MCP 提示詞相同） ---------- */
+function issues(){
+  const A=[],add=(l,t,d,v)=>A.push({l,t,d,v});
+  const cpu=one('cpu');if(cpu>90)add('bad','CPU 滿載',`目前 ${P(cpu)}`,'host');
+  const mt=one('mem_total'),ma=one('mem_avail');if(mt&&ma/mt<.1)add('bad','記憶體快用完',`只剩 ${GB(ma)}`,'host');
+  const st=one('swap_total'),sf=one('swap_free');if(st&&(st-sf)/st>.8)add('warn','swap 用了八成以上',`${GB(st-sf)} / ${GB(st)}`,'host');
+  const ct=one('cputemp');if(ct>=95)add('warn','CPU 溫度很高',`${ct.toFixed(0)}°C，過去 1 小時降頻 ${(one('throttle')||0).toFixed(0)} 次`,'host');
+  const sz=by('fs_size','mountpoint'),av=by('fs_avail','mountpoint');
+  for(const m in sz)if(sz[m]&&av[m]/sz[m]<.1)add('bad',`${m} 空間不足`,`剩 ${GB(av[m])}`,'host');
+  for(const [k,v] of Object.entries(by('psi','r')))if(v>.2)add('warn',`${k} 壓力高`,`有 ${P(v*100)} 時間在等待`,'host');
+  for(const [d,v] of Object.entries(by('smart_ok','device')))if(v!==1)add('bad',`硬碟 ${d} SMART 異常`,'盡快備份並檢查','host');
+  for(const [j,v] of Object.entries(by('up','job')))if(v===0)add('warn',`${j} exporter 抓不到`,'Prometheus 這個資料來源沒有回應','host');
+  if(!I('gpu_mem_total').length)add('bad','GPU 沒有資料','nvidia exporter 讀不到 GPU（驅動升級後沒重開機？跑 nvidia-smi 看看）','gpu');
+  for(const n of gpuNames()){const t=gv('gpu_temp',n);if(t>83)add('bad',`${n} 過熱`,`${t.toFixed(0)}°C`,'gpu');
+    if(gv('gpu_thermal',n))add('warn',`${n} 因溫度降頻`,'','gpu')}
+  if(one('ollama_up')===0)add('bad','Ollama 沒有回應','systemctl status ollama','llm');
+  const tt=one('ttft_p95'),rq=one('req_1h')||0;if(tt>5&&rq>=10)add('warn','回應變慢',`首字延遲 p95 ${tt.toFixed(1)} 秒（${Math.round(rq)} 次請求）`,'llm'); /* 請求太少時 p95 就是最慢那一次，不報 */
+  const err=one('err_1h');if(err>0)add('warn',`LLM 錯誤 ${err.toFixed(0)} 次`,'過去 1 小時非 2xx 的請求','llm');
+  if(I('lf_up').length&&one('lf_up')!==1)add('warn','Langfuse 連不上','推論不受影響，只是少了 trace 紀錄','llm');
+  if(one('lf_drop')>0)add('warn',`Langfuse 丟了 ${one('lf_drop').toFixed(0)} 筆 trace`,'過去 1 小時','llm');
+  const down=I('ct_state').filter(c=>c.v!==2);if(down.length)add('bad',`${down.length} 個容器沒在跑`,down.map(c=>c.m.name).slice(0,6).join('、'),'containers');
+  const unh=I('ct_health').filter(c=>c.v===1);if(unh.length)add('bad',`${unh.length} 個容器 unhealthy`,unh.map(c=>c.m.name).join('、'),'containers');
+  return A.sort((a,b)=>(b.l==='bad')-(a.l==='bad'));
+}
+
+/* ---------- 畫面 ---------- */
+function render(){
+  const A=issues(),nb=A.filter(a=>a.l==='bad').length;
+  $('headline').textContent=A.length?(nb?`有 ${nb} 個問題需要處理`:'')+(nb&&A.length>nb?`，另有 ${A.length-nb} 個要注意。`:nb?'。':`沒有大問題，有 ${A.length} 個要注意。`):'一切正常。';
+  $('alerts').innerHTML=A.map(a=>`<li class="${a.l}"><span class="ic" aria-hidden="true">${a.l==='bad'?'!':'•'}</span><span><b>${esc(a.t)}</b>${a.d?` <span class="sub">${esc(a.d)}</span>`:''}</span></li>`).join('');
+  document.querySelectorAll('.nav').forEach(n=>n.classList.toggle('alert',A.some(a=>a.l==='bad'&&a.v===n.dataset.v)));
+  /* 總覽量表 */
+  const cpu=one('cpu'),mt=one('mem_total'),ma=one('mem_avail'),memp=mt?(1-ma/mt)*100:null;
+  const sz=by('fs_size','mountpoint'),av=by('fs_avail','mountpoint'),rootp=sz['/']?(1-av['/']/sz['/'])*100:null;
+  let M=meter('CPU',P(cpu),'',`${(one('cores')||0).toFixed(0)} 執行緒・${one('cputemp')==null?'':one('cputemp').toFixed(0)+'°C'}`,cpu,lvl(cpu,70,90))
+   +meter('記憶體',memp==null?'—':P(memp),'',`${GB(mt-ma)} / ${GB(mt)}`,memp,lvl(memp,80,90));
+  for(const n of gpuNames()){const u=gv('gpu_util',n),m=gv('gpu_mem',n),t=gv('gpu_mem_total',n);
+    M+=meter(n.replace(/^NVIDIA (GeForce )?/,''),P(u==null?null:u*100),'',`VRAM ${GB(m)} / ${GB(t)}・${(gv('gpu_temp',n)??0).toFixed(0)}°C`,u==null?null:u*100,lvl(gv('gpu_temp',n),75,83))}
+  M+=meter('根目錄',rootp==null?'—':P(rootp),'',`剩 ${GB(av['/'])}`,rootp,lvl(rootp,80,90));
+  $('meters').innerHTML=M;
+  const mv=by('models_vram','model');
+  $('ov-models').innerHTML=Object.keys(mv).length?Object.entries(mv).map(([m,v])=>row(esc(m),GB(v),'',by('models_ctx','model')[m]?`ctx ${by('models_ctx','model')[m].toLocaleString()}`:'')).join(''):empty('目前沒有載入模型');
+  const cc=I('ct_cpu').filter(c=>c.v!=null).sort((a,b)=>b.v-a.v).slice(0,5);
+  $('ov-cts').innerHTML=cc.length?cc.map(c=>row(esc(c.m.name),P(c.v*100,1),c.m.owner||'',GB(I('ct_mem').find(x=>x.m.name===c.m.name)?.v))).join(''):empty('沒有容器資料');
+  drawSeriesButtons();drawChart();
+
+  /* 主機 */
+  const up=S.t-(one('boot')||S.t),load=by('load','w');
+  $('host-head').textContent=`開機 ${AGO(up)}，負載 ${['1','5','15'].map(w=>load[w]?.toFixed(2)??'—').join(' / ')}。`;
+  const st=one('swap_total'),sf=one('swap_free'),swp=st?(st-sf)/st*100:null,ct=one('cputemp');
+  $('host-meters').innerHTML=meter('CPU',P(cpu),'',`${(one('cores')||0).toFixed(0)} 執行緒`,cpu,lvl(cpu,70,90))
+    +meter('CPU 溫度',ct==null?'—':ct.toFixed(0),'°C',`過去 1 小時降頻 ${(one('throttle')||0).toFixed(0)} 次`,ct==null?null:ct/110*100,lvl(ct,85,95))
+    +meter('記憶體',memp==null?'—':P(memp),'',`可用 ${GB(ma)}`,memp,lvl(memp,80,90))
+    +meter('Swap',swp==null?'—':P(swp),'',`${GB(st-sf)} / ${GB(st)}`,swp,lvl(swp,50,80));
+  $('fs').innerHTML=Object.keys(sz).sort().map(m=>{const p=sz[m]?(1-av[m]/sz[m])*100:0;return mrow(esc(m),`剩 ${GB(av[m])}`,p,lvl(p,80,90)||'',`${P(p)} 已用，共 ${GB(sz[m])}`)}).join('')||empty('沒有資料');
+  const NAMES={platform_coretemp_0:'CPU 封裝'};
+  $('temps').innerHTML=Object.entries(by('temps','chip')).map(([c,v])=>row(esc(NAMES[c]||c.replace(/^nvme_/,'NVMe ')),`${v?.toFixed(0)}°C`)).join('')
+    +Object.entries(by('smart_temp','device')).map(([d,v])=>row(esc(d),`${v?.toFixed(0)}°C`,'硬碟')).join('')||empty('沒有資料');
+  $('psi').innerHTML=Object.entries(by('psi','r')).map(([k,v])=>mrow(k,P(v*100,1),v*100*4,lvl(v*100,10,20)||'')).join('')||empty('沒有 PSI 資料');
+  const dr=by('disk_r','device'),dw=by('disk_w','device'),db=by('disk_busy','device');
+  $('disks').innerHTML=Object.keys({...dr,...dw}).sort().map(d=>row(esc(d),`讀 ${RATE(dr[d])}`,`忙碌 ${P((db[d]||0)*100)}`,`寫 ${RATE(dw[d])}`)).join('')||empty('沒有資料');
+  const nr=by('net_rx','device'),nt=by('net_tx','device');
+  $('nets').innerHTML=Object.keys(nr).sort((a,b)=>(nr[b]+nt[b])-(nr[a]+nt[a])).slice(0,6).map(d=>row(esc(d),`↓ ${RATE(nr[d])}`,'',`↑ ${RATE(nt[d])}`)).join('')||empty('沒有資料');
+  const sm=by('smart_ok','device'),su=by('smart_used','device');
+  $('smart').innerHTML=Object.keys(sm).sort().map(d=>row(esc(d),tag(sm[d]===1?'ok':'bad',sm[d]===1?'正常':'異常'),su[d]!=null?`壽命用掉 ${P(su[d])}`:'')).join('')||empty('沒有 smartctl 資料');
+  $('targets').innerHTML=Object.entries(by('up','job')).sort().map(([j,v])=>row(esc(j),tag(v===1?'ok':'bad',v===1?'正常':'抓不到'))).join('')||empty('沒有資料');
+
+  /* GPU */
+  const G=gpuNames();
+  $('gpu-head').textContent=G.length?`${G.length} 張卡。`+(I('gpu_procs').length?`有 ${I('gpu_procs').length} 個程式在用 GPU。`:''):'讀不到 GPU。nvidia exporter 沒有資料，常見原因是驅動升級後還沒重開機。';
+  $('gpus').innerHTML=G.map(n=>{const u=gv('gpu_util',n),m=gv('gpu_mem',n),t=gv('gpu_mem_total',n),tp=gv('gpu_temp',n),pw=gv('gpu_power',n),lim=gv('gpu_limit',n),f=gv('gpu_fan',n),ps=gv('gpu_pstate',n);
+    const fl=[gv('gpu_thermal',n)&&tag('warn','溫度降頻'),gv('gpu_powercap',n)&&tag('','功耗上限')].filter(Boolean).join(' ');
+    return `<div class="card"><h2 class="sec" style="margin-top:0">${esc(n)}</h2><ul class="rows">
+      ${mrow('使用率',P(u==null?null:u*100),(u||0)*100,'')}
+      ${mrow('VRAM',`${GB(m)} / ${GB(t)}`,t?m/t*100:0,lvl(t?m/t*100:0,85,95)||'')}
+      ${mrow('溫度',tp==null?'—':tp.toFixed(0)+'°C',(tp||0),lvl(tp,75,83)||'')}
+      ${mrow('功耗',`${(pw??0).toFixed(0)} W / ${(lim??0).toFixed(0)} W`,lim?pw/lim*100:0,'')}
+      ${row('風扇 / P-state',`${f==null?'—':P(f*100)} / P${ps??'—'}`)}${fl?row('降頻',fl):''}</ul></div>`}).join('');
+  const pr=I('gpu_procs');
+  $('procs').innerHTML=pr.length?pr.map(p=>row(esc(p.m.model||p.m.name||p.m.kind||'程式'),esc(p.m.unit||''),`pid ${esc(p.m.pid)}${p.m.kind?'・'+esc(p.m.kind):''}`)).join(''):empty('cuda-procinfo 沒有看到程式（或 exporter 沒在跑）');
+
+  /* LLM */
+  const req=one('req_1h'),tc=by('tok_caller','caller'),rq=by('req_caller','caller'),pc=by('ptok_caller','caller'),inf=by('inflight','caller');
+  const toks=Object.values(tc).reduce((a,b)=>a+(b||0),0),infl=Object.values(inf).reduce((a,b)=>a+(b||0),0);
+  $('llm-head').textContent=one('ollama_up')===1?`Ollama 正常，${Object.keys(mv).length} 個模型在記憶體裡。過去 1 小時 ${Math.round(req||0)} 次生成。`:'Ollama 沒有回應。';
+  $('llm-meters').innerHTML=meter('生成請求',Math.round(req||0),'次','過去 1 小時')+meter('產生 tokens',Math.round(toks).toLocaleString(),'','過去 1 小時')
+    +meter('首字延遲 p95',one('ttft_p95')==null?'—':one('ttft_p95').toFixed(1),'秒','過去 1 小時',null)+meter('進行中',Math.round(infl),'個',`錯誤 ${Math.round(one('err_1h')||0)} 次（1 小時）`);
+  $('models').innerHTML=Object.keys(mv).length?Object.entries(mv).map(([m,v])=>{const s=by('models_size','model')[m],e=by('models_exp','model')[m],gpuPct=s?v/s*100:100;
+    return row(esc(m),GB(v),`ctx ${(by('models_ctx','model')[m]||0).toLocaleString()}・${gpuPct>=99.5?'全在 GPU':`GPU ${gpuPct.toFixed(0)}%`}`,e==null?'':e>1e9?'常駐':e-S.t>3e8?'常駐':`${AGO(Math.max(e-S.t,0))}後卸載`)}).join(''):empty('目前沒有載入模型');
+  const rmax=Math.max(...Object.values(rq),1);
+  $('callers').innerHTML=Object.keys(rq).filter(c=>rq[c]>0).sort((a,b)=>rq[b]-rq[a]).map(c=>mrow(esc(c||'(舊 proxy)'),`${Math.round(rq[c])} 次`,rq[c]/rmax*100,'',`輸入 ${Math.round(pc[c]||0).toLocaleString()}・輸出 ${Math.round(tc[c]||0).toLocaleString()} tokens`)).join('')||empty('過去 1 小時沒有生成請求');
+  $('tps').innerHTML=Object.entries(by('tps_model','model')).filter(x=>x[1]).sort((a,b)=>b[1]-a[1]).map(([m,v])=>row(esc(m),`${v.toFixed(1)} tok/s`)).join('')||empty('過去 1 小時沒有資料');
+  const lu=one('lf_up');
+  $('lf').innerHTML=row('連線',tag(lu===1?'ok':lu==null?'':'bad',lu===1?'正常':lu==null?'沒有資料':'連不上'))+row('送出（1 小時）',`${Math.round(one('lf_sent')||0)} 筆`)
+    +row('丟棄（1 小時）',`${Math.round(one('lf_drop')||0)} 筆`)+row('待送佇列',`${Math.round(one('lf_queue')||0)}`);
+
+  /* 容器 */
+  const cs=I('ct_state'),H=by('ct_health','name'),C=by('ct_cpu','name'),Mm=by('ct_mem','name'),St=by('ct_started','name');
+  const running=cs.filter(c=>c.v===2).length;
+  $('ct-head').textContent=`${cs.length} 個容器，${running} 個執行中`+(cs.length-running?`，${cs.length-running} 個沒在跑。`:'。');
+  $('cts').innerHTML=cs.slice().sort((a,b)=>(a.v===2)-(b.v===2)||(H[b.m.name]===1)-(H[a.m.name]===1)||(C[b.m.name]||0)-(C[a.m.name]||0)).map(c=>{const n=c.m.name,h=H[n];
+    const s=c.v!==2?tag('bad',CT_STATE[c.v]||'沒在跑'):h===1?tag('bad','unhealthy'):h===2?tag('warn','啟動中'):'';
+    return row(`${esc(n)} ${s}`,`${P((C[n]||0)*100,1)}`,`${esc(c.m.owner||'')}・${esc((c.m.image||'').replace(/^.*\//,''))}${St[n]?'・已跑 '+AGO(S.t-St[n]):''}`,GB(Mm[n]))}).join('')||empty('沒有 podman exporter 資料');
+  $('svc-mem').innerHTML=I('svc_mem').sort((a,b)=>b.v-a.v).map(s=>row(esc(s.m.unit),GB(s.v))).join('')||empty('沒有資料');
+  $('svc-cpu').innerHTML=I('svc_cpu').sort((a,b)=>b.v-a.v).map(s=>row(esc(s.m.unit),P((s.v||0)*100,1))).join('')||empty('沒有資料');
+
+  const L=S.links||[];const lk=L.map(l=>`<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.name)} ↗</a>`).join('');
+  $('links-side').innerHTML=lk;$('links-inline').innerHTML=lk;
+}
+
+/* ---------- 1 小時圖表：拖動看數值 ---------- */
+const SER=[['cpu','CPU','%'],['mem','記憶體','%'],['gpu_util','GPU','%'],['gpu_temp','GPU 溫度','°C'],['tokens','tokens/s',''],['net','網路','B/s']];
+const COLORS=['var(--accent)','var(--warn-bar)','var(--ok-bar)','light-dark(#af52de,#bf5af2)'];
+let ser='cpu',serKnob=null,pts=[];
+function drawSeriesButtons(){
+  if($('series').querySelector('button'))return;
+  $('series').insertAdjacentHTML('beforeend',SER.map(([k,t])=>`<button type="button" data-k="${k}" aria-pressed="${k===ser}">${t}</button>`).join(''));
+  serKnob=knob($('series'));serKnob($('series').querySelector(`[data-k="${ser}"]`),true);
+}
+$('series').addEventListener('click',e=>{const b=e.target.closest('button[data-k]');if(!b)return;ser=b.dataset.k;
+  $('series').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));serKnob(b);drawChart()});
+const fmtS=(k,v)=>v==null?'—':k==='net'?RATE(v):k==='tokens'?v.toFixed(1)+' tok/s':k==='gpu_temp'?v.toFixed(0)+'°C':v.toFixed(0)+'%';
+function drawChart(){
+  const svg=$('svg'),R=S?.r?.[ser];if(!svg.clientWidth)return;
+  const W=svg.clientWidth,Hh=svg.clientHeight,top=24,bot=20;
+  if(!R||!R.length){svg.innerHTML=`<text x="${W/2}" y="${Hh/2}" text-anchor="middle" fill="currentColor" style="font-size:14px;fill:var(--label-2)">沒有資料</text>`;$('leg').innerHTML='';$('chart-sum').textContent='';pts=[];return}
+  const t0=Math.min(...R.flatMap(r=>r.s.map(p=>p[0]))),t1=Math.max(...R.flatMap(r=>r.s.map(p=>p[0])));
+  const pct=SER.find(s=>s[0]===ser)[2]==='%';const vals=R.flatMap(r=>r.s.map(p=>p[1]).filter(v=>v!=null));
+  const max=pct?100:Math.max(...vals,ser==='gpu_temp'?90:1)*1.1,min=ser==='gpu_temp'?Math.min(30,...vals):0;
+  const X=t=>(t-t0)/Math.max(t1-t0,1)*W,Y=v=>top+(1-(v-min)/(max-min))*(Hh-top-bot);
+  let g='';for(const f of[0,.5,1]){const y=top+f*(Hh-top-bot);g+=`<line x1="0" x2="${W}" y1="${y}" y2="${y}" stroke="var(--sep)" stroke-width=".5"/><text x="${W}" y="${y-4}" text-anchor="end" style="font-size:11px;fill:var(--label-2)">${fmtS(ser,max-f*(max-min))}</text>`}
+  g+=`<text x="0" y="${Hh-4}" style="font-size:11px;fill:var(--label-2)">1 小時前</text><text x="${W}" y="${Hh-4}" text-anchor="end" style="font-size:11px;fill:var(--label-2)">現在</text>`;
+  R.forEach((r,i)=>{let d='',pen=false;for(const [t,v] of r.s){if(v==null){pen=false;continue}d+=(pen?'L':'M')+X(t).toFixed(1)+','+Y(v).toFixed(1);pen=true}
+    const c=COLORS[i%COLORS.length];
+    if(R.length===1){const a=r.s.filter(p=>p[1]!=null);if(a.length)g+=`<path d="${d}L${X(a.at(-1)[0])},${Hh-bot}L${X(a[0][0])},${Hh-bot}Z" fill="${c}" opacity=".12"/>`}
+    g+=`<path d="${d}" fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`});
+  svg.innerHTML=g;
+  const name=r=>r.m.name?r.m.name.replace(/^NVIDIA (GeForce )?/,''):SER.find(s=>s[0]===ser)[1];
+  $('leg').innerHTML=R.length>1?R.map((r,i)=>`<span><i style="background:${COLORS[i%COLORS.length]}"></i>${esc(name(r))}</span>`).join(''):'';
+  const last=R.map(r=>r.s.filter(p=>p[1]!=null).at(-1)?.[1]),avg=R.map(r=>{const a=r.s.map(p=>p[1]).filter(v=>v!=null);return a.reduce((x,y)=>x+y,0)/(a.length||1)}),mx=R.map(r=>Math.max(...r.s.map(p=>p[1]??-Infinity)));
+  $('chart-sum').textContent=R.map((r,i)=>`${R.length>1?name(r)+'：':''}現在 ${fmtS(ser,last[i])}，平均 ${fmtS(ser,avg[i])}，最高 ${fmtS(ser,mx[i])}`).join('；');
+  $('plot').setAttribute('aria-label',`過去 1 小時${SER.find(s=>s[0]===ser)[1]}。`+$('chart-sum').textContent);
+  pts={R,X,t0,t1,W};
+}
+{ /* 拖動（或滑過）看某一分鐘的數值，跟著手指 */
+  const plot=$('plot'),cur=$('cur'),tip=$('tip');let on=false;
+  const show=x=>{if(!pts.R)return;const {R,t0,t1,W}=pts;const t=t0+Math.min(Math.max(x/W,0),1)*(t1-t0);
+    const near=R.map(r=>r.s.reduce((a,p)=>Math.abs(p[0]-t)<Math.abs(a[0]-t)?p:a,r.s[0]));const px=pts.X(near[0][0]);
+    cur.style.transform=`translateX(${px}px)`;cur.style.opacity=1;
+    const ago=Math.round((Date.now()/1000-near[0][0])/60);
+    tip.textContent=`${ago<=0?'現在':ago+' 分鐘前'}・`+near.map((p,i)=>(R.length>1?(R[i].m.name||'').replace(/^NVIDIA (GeForce )?/,'')+' ':'')+fmtS(ser,p[1])).join('・');
+    tip.style.opacity=1;tip.style.transform=`translateX(${Math.min(Math.max(px-tip.offsetWidth/2,0),W-tip.offsetWidth)}px)`};
+  const hide=()=>{cur.style.opacity=tip.style.opacity=0};
+  plot.addEventListener('pointerdown',e=>{on=true;show(e.clientX-plot.getBoundingClientRect().left)});
+  plot.addEventListener('pointermove',e=>{if(on||e.pointerType==='mouse')show(e.clientX-plot.getBoundingClientRect().left)});
+  plot.addEventListener('pointerup',()=>{on=false});plot.addEventListener('pointerleave',()=>{on=false;hide()});plot.addEventListener('pointercancel',()=>{on=false;hide()});
+}
+new ResizeObserver(()=>{drawChart();tabKnob($('tabs').querySelector('[aria-current]'),true);serKnob&&serKnob($('series').querySelector('[aria-pressed=true]'),true)}).observe(document.body);
+
+/* ---------- 外觀：自動 → 淺色 → 深色 ---------- */
+{
+  const ICONS={auto:'<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/>',
+    light:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+    dark:'<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>'};
+  const LABEL={auto:'外觀：自動（跟系統）',light:'外觀：淺色',dark:'外觀：深色'},ORDER=['auto','light','dark'],b=$('theme');
+  let mode=document.documentElement.dataset.theme||'auto';
+  const paint=()=>{b.innerHTML=`<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[mode]}</svg>`;b.setAttribute('aria-label',LABEL[mode]+'，按一下切換');b.title=LABEL[mode]};
+  b.addEventListener('click',()=>{mode=ORDER[(ORDER.indexOf(mode)+1)%3];
+    if(mode==='auto')delete document.documentElement.dataset.theme;else document.documentElement.dataset.theme=mode;
+    try{mode==='auto'?localStorage.removeItem('osmon-theme'):localStorage.setItem('osmon-theme',mode)}catch(e){}paint();drawChart()});
+  paint();
+}
+
+/* ---------- 聊天 ---------- */
+{
+  const chat=$('chat'),log=$('log'),q=$('q'),send=$('send'),wide=matchMedia('(min-width:1200px)');
+  let msgs=[],busy=null,isOpen=false,H=0;
+  const CHIPS=['現在有什麼異常？','GPU 是誰在用？','哪個容器最吃資源？','LLM 最近變慢了嗎？'];
+  const sy=new Spring(0,{damping:1,response:.35},y=>chat.style.transform=wide.matches?'':`translateY(${y}px)`);
+  function open(){if(wide.matches)return q.focus();isOpen=true;chat.classList.add('open');chat.removeAttribute('inert');H=chat.offsetHeight||600;
+    if(sy.x<1)sy.set(H+20);sy.to(0);$('scrim').classList.add('on');$('fab').setAttribute('aria-expanded','true');setTimeout(()=>q.focus({preventScroll:true}),250)}
+  function close(v=0){if(!isOpen)return;isOpen=false;H=chat.offsetHeight;sy.to(H+20,{velocity:v,damping:1,response:.3});$('scrim').classList.remove('on');$('fab').setAttribute('aria-expanded','false');$('fab').focus({preventScroll:true});
+    setTimeout(()=>{if(!isOpen){chat.classList.remove('open');chat.setAttribute('inert','')}},400)}
+  const sync=()=>{if(wide.matches){chat.classList.add('open');chat.removeAttribute('inert');sy.set(0);$('scrim').classList.remove('on')}else if(!isOpen){chat.classList.remove('open');chat.setAttribute('inert','');sy.set(2000)}};
+  wide.addEventListener('change',()=>{isOpen=false;sync()});sync();
+  $('fab').addEventListener('click',open);$('chat-x').addEventListener('click',()=>close());$('scrim').addEventListener('click',()=>close());
+  addEventListener('keydown',e=>{if(e.key==='Escape'&&isOpen)close()});
+  {let d=null;const dr=$('drag');
+    dr.addEventListener('pointerdown',e=>{if(wide.matches||e.target.closest('button'))return;dr.setPointerCapture(e.pointerId);H=chat.offsetHeight;d={y0:e.clientY,x0:sy.x,h:[[e.timeStamp,e.clientY]]}});
+    dr.addEventListener('pointermove',e=>{if(!d)return;let y=d.x0+e.clientY-d.y0;if(y<0)y=-rb(-y,H);sy.set(y);d.h.push([e.timeStamp,e.clientY]);if(d.h.length>6)d.h.shift()});
+    const up=e=>{if(!d)return;const h=d.h.filter(p=>e.timeStamp-p[0]<100),v=h.length>1?(h.at(-1)[1]-h[0][1])/((h.at(-1)[0]-h[0][0])||1)*1000:0;
+      const end=sy.x+(v/1000)*.99/(1-.99);d=null;end>H*.4?close(v):sy.to(0,{velocity:v,damping:.85,response:.3})};
+    dr.addEventListener('pointerup',up);dr.addEventListener('pointercancel',up)}
+  const bubble=(cls,text)=>{const b=document.createElement('div');b.className='msg '+cls;b.textContent=text;log.append(b);log.scrollTop=log.scrollHeight;return b};
+  /* 回答裡的 Markdown：標題、粗體、行內程式碼、清單、程式碼區塊（先跳脫再轉換，不執行任何 HTML） */
+  const md=t=>{const e=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const inl=s=>e(s).replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>');
+    let out='',list=null,code=null,ind=0,olN=0;const close=()=>{if(list){out+=`</${list}>`;list=null}};
+    for(const line of t.split('\n')){
+      const f=line.match(/^(\s*)(```|~~~)/);
+      if(f){if(code!=null){out+=`<pre><code>${e(code)}</code></pre>`;code=null}else{close();code='';ind=f[1].length}continue}
+      if(code!=null){code+=(code?'\n':'')+line.replace(new RegExp('^ {0,'+ind+'}'),'');continue}
+      const h=line.match(/^#{1,4}\s+(.*)/),ul=line.match(/^\s*[-*•]\s+(.*)/),ol=line.match(/^\s*(\d+)[.)]\s+(.*)/);
+      const want=ul?'ul':ol?'ol':null;if(want!==list&&(want||line.trim()))close();
+      if(h){olN=0;out+=`<h4>${inl(h[1])}</h4>`}
+      else if(ul){if(!list){out+='<ul>';list='ul'}out+=`<li>${inl(ul[1])}</li>`}
+      else if(ol){const n=+ol[1];if(!list){olN=n>olN?n:olN+1;out+=olN>1?`<ol start="${olN}">`:'<ol>';list='ol'}else olN++;out+=`<li>${inl(ol[2])}</li>`}
+      else if(line.trim()){olN=0;out+=`<p>${inl(line)}</p>`}}
+    if(code!=null)out+=`<pre><code>${e(code)}</code></pre>`;close();return out};
+  const chips=()=>{$('chips').innerHTML=msgs.length?'':CHIPS.map(c=>`<button class="chip press" type="button">${c}</button>`).join('')};
+  $('chips').addEventListener('click',e=>{const b=e.target.closest('.chip');if(b){q.value=b.textContent;$('ask').requestSubmit()}});
+  q.addEventListener('input',()=>{q.style.height='auto';q.style.height=Math.min(q.scrollHeight,140)+'px'});
+  q.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('ask').requestSubmit()}});
+  const sendIcon=send.innerHTML,stopIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" stroke="none"/></svg>';
+  $('ask').addEventListener('submit',async e=>{e.preventDefault();if(busy){busy.abort();return}
+    const text=q.value.trim();if(!text)return;q.value='';q.style.height='auto';msgs.push({role:'user',content:text});bubble('u',text);chips();
+    const a=bubble('a wait','');busy=new AbortController();send.innerHTML=stopIcon;send.setAttribute('aria-label','停止');let out='';
+    try{const r=await fetch('api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:msgs}),signal:busy.signal});
+      if(!r.ok){let m='HTTP '+r.status;try{m=(await r.json()).error||m}catch(x){}throw new Error(m)}
+      const rd=r.body.getReader(),dec=new TextDecoder();
+      for(;;){const {done,value}=await rd.read();if(done)break;out+=dec.decode(value,{stream:true});const st=out.split('\n').filter(l=>l.startsWith('\x1e')).map(l=>l.slice(1)),body=out.split('\n').filter(l=>!l.startsWith('\x1e')).join('\n').replace(/\x15/g,'');a.innerHTML=(st.length&&!body.trim()?`<p class="st">${st.map(x=>esc(x)).join('<br>')}</p>`:'')+md(body);if(out.includes('\x15'))throw new Error(st.at(-1)||'失敗');a.classList.remove('wait');log.scrollTop=log.scrollHeight}
+      out=out.split('\n').filter(l=>!l.startsWith('\x1e')).join('\n');if(!out.trim())throw new Error('模型沒有回應內容');msgs.push({role:'assistant',content:out});
+    }catch(err){if(err.name==='AbortError'){if(out){a.innerHTML=md(out+'\n\n（已停止）');msgs.push({role:'assistant',content:out})}else{a.remove();msgs.pop()}}
+      else{a.className='msg err';a.textContent='沒辦法回答：'+err.message;msgs.pop()}}
+    finally{busy=null;send.innerHTML=sendIcon;send.setAttribute('aria-label','送出');a.classList.remove('wait')}});
+  window.chatState=d=>{const on=!!d?.chat?.on;$('ask').hidden=!on;$('chat-sub').textContent=on?`${d.chat.model}・${d.chat.tools?'即時數字＋可以自己查 Prometheus':'看的是這頁的即時數字'}`:'還沒接上 Open WebUI';
+    if(!on&&!$('setup'))log.insertAdjacentHTML('beforeend','<p class="setup" id="setup">還沒設定 Open WebUI 的 API key 和模型。在主機上重跑 install.sh，它會問你。</p>');
+    if(on)$('setup')?.remove();if(on&&!msgs.length)chips();else if(!on)$('chips').innerHTML=''};
+}
+
+/* ---------- 讀資料：每 15 秒 ---------- */
+let lastOk=null,paused=false,loading=null,first=true;
+async function load(){
+  if(loading)return loading;
+  loading=(async()=>{try{
+    const r=await fetch('api/snapshot',{cache:'no-store'});const d=await r.json();if(!r.ok)throw new Error(d.error||'HTTP '+r.status);
+    S=d;render();if(first){window.chatState(d);first=false}$('err').classList.remove('on');lastOk=Date.now();$('live').classList.toggle('off',paused);
+    $('upd').textContent=(paused?'已暫停・':'')+`更新於 ${new Date(d.generated).toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit',second:'2-digit'})}`;
+  }catch(e){$('err-t').textContent=`讀不到資料：${e.message}。${lastOk?'畫面是上一次的結果。':''}`;$('err').classList.add('on');$('live').classList.add('off');
+    $('upd').textContent=lastOk?`上次更新 ${new Date(lastOk).toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit'})}`:'沒有資料'}
+  finally{loading=null}})();return loading}
+$('retry').addEventListener('click',load);
+$('pause').addEventListener('click',()=>{paused=!paused;$('pause').textContent=paused?'繼續':'暫停';$('pause').setAttribute('aria-pressed',paused);$('live').classList.toggle('off',paused);if(!paused)load();else $('upd').textContent='已暫停・'+$('upd').textContent});
+setInterval(()=>{if(!document.hidden&&!paused)load()},15000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!paused&&(!lastOk||Date.now()-lastOk>15000))load()});
+route();onScroll();load();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,86 @@
+# ai-ops-monitor
+
+**A one-page monitor for a Linux AI host, with an assistant that queries Prometheus itself before it answers.**
+
+![Overview and assistant](docs/overview.png)
+
+*Demo data. Every number in the screenshot comes from `tests/fakes.py`, and the assistant's reply is scripted.*
+
+## What it does
+
+- Shows host, GPU, local LLM and container health on one page, with a plain-language list of what needs attention.
+- Lets you ask "what's wrong right now?" next to the numbers, using any model served by your own Open WebUI.
+- Python standard library only on the server, one HTML file on the client.
+
+## How the assistant works
+
+```
+browser ── os-monitor ── Prometheus            58 instant + 6 range queries
+               │
+               └─ chat: current snapshot + question ──► Open WebUI ──► local model
+                        ▲                                    │
+                        └── query_prometheus(query, range) ◄─┘   at most 5 rounds
+```
+
+| Design choice | Why |
+|---|---|
+| The current state goes into the prompt as a text summary | Most questions need no tool call |
+| One tool, `query_prometheus`; the model gets min / avg / max / latest and a few samples, not raw series | Keeps a 24-hour query small enough for a local model |
+| Tool rounds are capped at 5, then the model has to answer | A small model can loop |
+| The server runs the tool and keeps the API key; client messages with a `system` role are dropped | The browser never sees the key and cannot replace the instructions |
+| The assistant is read-only: it suggests commands and never runs them | A person stays in control of changes |
+
+## Quick start
+
+Try it with fake data (Python 3.10+, nothing to install):
+
+```bash
+python3 tests/fakes.py 9190 &
+OSMON_PROM=http://127.0.0.1:9190 OSMON_OWUI_URL=http://127.0.0.1:9190 \
+OSMON_OWUI_KEY=test-key OSMON_OWUI_MODEL=demo python3 server.py
+# open http://127.0.0.1:8462
+```
+
+Install on a host with rootless Podman and Prometheus:
+
+```bash
+./install.sh             # builds the image, asks for an Open WebUI key, installs a Quadlet unit
+./install.sh uninstall
+```
+
+The page has no login. It listens on 127.0.0.1, and `install.sh` publishes it to your tailnet with `tailscale serve` (skip with `NO_TAILSCALE=1`). Do not expose it to the internet.
+
+## Metrics it expects
+
+| Source | Metrics |
+|---|---|
+| node_exporter, smartctl_exporter, systemd_exporter | `node_*`, `smartctl_*`, `systemd_unit_*` |
+| nvidia_gpu_exporter | `nvidia_smi_*` |
+| Podman exporter | `podman_container_*` |
+| Ollama exporter and a tracing proxy | `ollama_*`, `ollama_proxy_*` |
+| CUDA process exporter | `cuda_process_info` |
+
+The Ollama proxy and CUDA process metrics come from my own small exporters, which are not in this repo. Queries with no data leave their panel empty and do not affect the rest. To use other metric names, edit `INSTANT` and `RANGE` in `server.py`.
+
+## Tests
+
+```bash
+python3 -m unittest discover tests
+```
+
+These start the real server against a fake Prometheus and a fake Open WebUI. They cover the snapshot, the tool loop and its limit, system-role injection, and failure messages. They do not measure how good a model's answers are.
+
+## 中文說明
+
+把 Linux 主機、GPU、Ollama、Langfuse 和 Podman 容器整理成一頁，旁邊可以直接問「現在有什麼異常」。
+
+- 助手先看目前的即時摘要，不夠才自己下 PromQL 查歷史，最多 5 輪。
+- 助手只讀資料、給建議指令，不會執行任何動作。
+- 異常門檻：GPU 超過 83°C、磁碟剩不到 10%、CPU 超過 90%、可用記憶體不到 10%、PSI 超過 20%、TTFT p95 超過 5 秒、容器沒在跑或 unhealthy、exporter 抓不到。
+- 設定都是環境變數，寫在 `server.py` 開頭；安裝選項寫在 `install.sh` 開頭。
+
+介面和助手的回答是繁體中文。
+
+## License
+
+Apache-2.0

@@ -1,0 +1,28 @@
+[Unit]
+Description=主機監控（Prometheus 唯讀）
+After=prometheus.service network-online.target
+Wants=network-online.target
+
+[Container]
+ContainerName=os-monitor
+Image=localhost/os-monitor:latest
+Network=host
+Environment=OSMON_BIND=127.0.0.1
+Environment=OSMON_PORT=8462
+Environment=OSMON_PROM=http://127.0.0.1:9090
+Environment=OSMON_LINKS=
+Environment=OSMON_OWUI_URL=http://127.0.0.1:8787
+Environment=OSMON_OWUI_MODEL=
+Secret=OWUI_SECRET,type=env,target=OSMON_OWUI_KEY
+ReadOnly=true
+NoNewPrivileges=true
+DropCapability=ALL
+HealthCmd=python3 -c "import urllib.request,os;urllib.request.urlopen('http://127.0.0.1:'+os.environ['OSMON_PORT']+'/healthz',timeout=3)"
+HealthInterval=60s
+
+[Service]
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target
