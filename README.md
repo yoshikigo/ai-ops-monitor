@@ -73,13 +73,27 @@ The page has no login. It listens on 127.0.0.1, and `install.sh` publishes it to
 
 The Ollama proxy and CUDA process metrics come from my own small exporters, which are not in this repo. Queries with no data leave their panel empty and do not affect the rest. To use other metric names, edit `INSTANT` and `RANGE` in `server.py`.
 
+## How good are the answers?
+
+`evals/run_eval.py` gives the assistant 12 incidents with known causes: a disk that filled up in half an hour, a GPU that overheated last night, a container leaking memory, a slow p95 that comes from only 3 requests, and so on. Some have nothing wrong at all.
+
+```bash
+export OSMON_OWUI_URL=... OSMON_OWUI_KEY=... OSMON_OWUI_MODEL=...
+python3 evals/run_eval.py --prom-dir ~/prometheus-3.8.1.linux-amd64
+python3 evals/run_eval.py --prom-dir ... --extra evals/metrics.md    # does adding this text to the prompt help?
+```
+
+- **Real PromQL:** each incident is written as 26 hours of raw metrics into a temporary, real Prometheus, so whatever query the model writes is evaluated properly. Download it from [prometheus.io](https://prometheus.io/download/).
+- **Three checks per answer:** it queried the right metric when history was needed, named the right cause, and mentioned the key fact, such as which container.
+- **Limit:** the question lists the possible causes so code can grade the answer. That is easier than an open question.
+
 ## Tests
 
 ```bash
 python3 -m unittest discover tests
 ```
 
-These start the real server against a fake Prometheus and a fake Open WebUI. They cover the snapshot, the tool loop and its limit, system-role injection, and failure messages. They do not measure how good a model's answers are.
+These start the real server against a fake Prometheus and a fake Open WebUI. They cover the snapshot, the tool loop and its limit, system-role injection, and failure messages. They do not measure how good a model's answers are; the eval does. Its own tests run when `PROM_DIR` points to a Prometheus download, and are skipped otherwise.
 
 ## 中文說明
 
@@ -88,6 +102,7 @@ These start the real server against a fake Prometheus and a fake Open WebUI. The
 - 助手先看目前的即時摘要，不夠才自己下 PromQL 查歷史，最多 5 輪。
 - 助手只讀資料、給建議指令，不會執行任何動作。
 - 異常門檻：GPU 超過 83°C、磁碟剩不到 10%、CPU 超過 90%、可用記憶體不到 10%、PSI 超過 20%、TTFT p95 超過 5 秒、容器沒在跑或 unhealthy、exporter 抓不到。
+- `evals/run_eval.py` 用 12 個固定的故障情境考助手：有沒有查對指標、說對原因。也能比較提示多加一段文字有沒有幫助。
 - 設定都是環境變數，寫在 `server.py` 開頭；安裝選項寫在 `install.sh` 開頭。
 
 介面和助手的回答是繁體中文。
