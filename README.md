@@ -12,15 +12,26 @@
 - Lets you ask "what's wrong right now?" next to the numbers, using any model served by your own Open WebUI.
 - Python standard library only on the server, one HTML file on the client.
 
-## How the assistant works
+## AI workflow
 
+```mermaid
+flowchart TD
+    U["Question:<br/>what is wrong right now?"]:::person --> SRV["os-monitor server<br/>adds the current state as text"]:::code
+    PROM[("Prometheus")]:::code -- "58 instant + 6 range queries" --> SRV
+    SRV --> M{"Local model<br/>via Open WebUI"}:::local
+    M -- "needs more data<br/>(at most 5 rounds)" --> T["Server runs<br/>query_prometheus"]:::code
+    T -- "min, avg, max, latest" --> M
+    T <--> PROM
+    M -- "enough data" --> A["Answer and suggested commands"]:::local
+    A --> H["Person decides<br/>what to run"]:::person
+
+    classDef local fill:#d9f2e3,stroke:#1a7f4b,color:#0b2e1c
+    classDef claude fill:#fde3d3,stroke:#c4562a,color:#4a1d0a
+    classDef person fill:#dbe9ff,stroke:#2f6fdb,color:#0c2450
+    classDef code fill:#eceff3,stroke:#6b7685,color:#1c232c
 ```
-browser ── os-monitor ── Prometheus            58 instant + 6 range queries
-               │
-               └─ chat: current snapshot + question ──► Open WebUI ──► local model
-                        ▲                                    │
-                        └── query_prometheus(query, range) ◄─┘   at most 5 rounds
-```
+
+Green = local model · blue = person · grey = code or data
 
 | Design choice | Why |
 |---|---|
