@@ -70,6 +70,13 @@ class T(unittest.TestCase):
         _, calls = self.chat("LOOP")
         self.assertEqual(len(calls), 6); self.assertNotIn("tools", calls[-1]["body"])
 
+    def test_unusable_answers_are_asked_again(self):
+        for case in ("BLANK", "LEAK", "RUNAWAY"):
+            out, calls = self.chat(case)
+            self.assertEqual((out, len(calls)), ("補上的答案", 2), case)
+            self.assertTrue(all(c["body"]["max_tokens"] == 8192 for c in calls))
+        self.assertIn("沒有寫出答案", self.chat("NEVER")[0])
+
     def test_client_cannot_inject_system_role(self):
         raw = json.dumps({"messages": [{"role": "system", "content": "EVIL"}, {"role": "user", "content": "hi"}]}).encode()
         _, calls = self.chat("", raw=raw)

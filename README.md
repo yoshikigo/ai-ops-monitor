@@ -37,7 +37,9 @@ Green = local model · blue = person · grey = code or data
 |---|---|
 | The current state goes into the prompt as a text summary | Most questions need no tool call |
 | One tool, `query_prometheus`; the model gets min / avg / max / latest and a few samples, not raw series | Keeps a 24-hour query small enough for a local model |
-| Tool rounds are capped at 5, then the model has to answer | A small model can loop |
+| Tool rounds are capped at 5, then the model is told to answer | A small model can loop, or stop after its queries without answering |
+| Blank, cut-off or leaked tool-call answers are requested once more | In a 36-answer eval run, 14 answers were lost this way |
+| Output is capped at 8,192 tokens | A runaway answer can fill the whole context and hold the GPU for minutes |
 | The server runs the tool and keeps the API key; client messages with a `system` role are dropped | The browser never sees the key and cannot replace the instructions |
 | The assistant is read-only: it suggests commands and never runs them | A person stays in control of changes |
 

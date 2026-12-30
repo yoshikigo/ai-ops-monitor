@@ -117,7 +117,7 @@ class Chat:
         status = [x[1:] for x in lines if x.startswith(server.STATUS)]
         answer = "\n".join(x for x in lines if not x.startswith(server.STATUS)).strip()
         return {"answer": answer, "calls": list(self.calls), "seconds": round(time.monotonic() - t0, 1),
-                "error": (status[-1] if status else "沒有回答") if failed or not answer else None}
+                "error": (status[-1] if failed and status else "模型回了空白答案") if failed or not answer else None}
 
 
 def grade(sc, res):
@@ -217,7 +217,7 @@ def main():
     print(text)
     print(f"明細（含每題的查詢和回答）：{out / name}.json", file=sys.stderr)
     if all(r["error"] for r in rows):
-        sys.exit("全部失敗，請先確認 Open WebUI 的網址、key 和模型名稱")
+        sys.exit("全部沒有得到答案，第一個原因：" + rows[0]["error"])
 
 
 if __name__ == "__main__":

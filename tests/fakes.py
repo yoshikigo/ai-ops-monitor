@@ -9,7 +9,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from server import INSTANT, RANGE
+from server import FINAL, INSTANT, RANGE
 
 G = 2**30
 A, B = {"name": "GPU A 24GB", "uuid": "a"}, {"name": "GPU B 12GB", "uuid": "b"}
@@ -84,6 +84,11 @@ class H(BaseHTTPRequestHandler):
             "name": "query_prometheus", "arguments": json.dumps({"query": q, "range": "24h"})}}]}}]})
         if "LOOP" in body["messages"][1]["content"] and "tools" in body:
             return ask("up")
+        first = body["messages"][1]["content"]; answer = lambda t, why="stop": self.out({"choices": [{"message": {"content": t}, "finish_reason": why}]})
+        if "BLANK" in first or "LEAK" in first or "RUNAWAY" in first:  # 第一次答壞，被要求作答後才答對
+            if last["content"] == FINAL: return answer("補上的答案")
+            return answer("", "stop") if "BLANK" in first else answer("<tool_call>query") if "LEAK" in first else answer("重複重複", "length")
+        if "NEVER" in first: return answer("")
         if last["role"] == "user" and "tools" in body:
             return ask("max(nvidia_smi_temperature_gpu)")
         self.out({"choices": [{"message": {"content": "有三件事要看：GPU A 86°C，超過 83°C 門檻，過去 24 小時最高也在這附近。/data 只剩約 6%。容器 backup 沒在跑。\n\n先執行：\nsystemctl --user status backup"}}]})

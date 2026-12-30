@@ -7,6 +7,7 @@
   OSMON_LINKS  頁面上的捷徑，格式 "名稱=網址,名稱=網址"
   OSMON_OWUI_URL (http://127.0.0.1:8787)  OSMON_OWUI_KEY  OSMON_OWUI_MODEL
     設了 KEY 和 MODEL 才會開啟旁邊的聊天面板
+  OSMON_MAX_TOKENS (8192)  每次生成的上限。沒有上限時，模型停不下來會寫滿整個 context，卡住 GPU 好幾分鐘
   OSMON_CHAT_TOOLS (1)  讓聊天模型可以呼叫 query_prometheus 查歷史（0 = 只看頁面快照）
 
 `server.py --check` 只測試 Prometheus 查詢，印出摘要後結束。
@@ -32,6 +33,7 @@ CACHE_S = int(E("OSMON_CACHE", "10"))
 OWUI_URL = E("OSMON_OWUI_URL", "http://127.0.0.1:8787").rstrip("/")
 OWUI_KEY = E("OSMON_OWUI_KEY", "")
 OWUI_MODEL = E("OSMON_OWUI_MODEL", "")
+MAX_TOKENS = int(E("OSMON_MAX_TOKENS", "8192"))
 CHAT_ON = bool(OWUI_KEY and OWUI_MODEL)
 LINKS = [l.split("=", 1) for l in E("OSMON_LINKS", "").split(",") if "=" in l]
 
@@ -301,13 +303,16 @@ def run_tool(name, args):
         return f"查詢失敗：{e}"
 
 
+FINAL = "查詢次數已經用完，不能再呼叫工具。現在就用上面已經查到的資料，直接用文字回答我最初的問題（包含問題裡要求的格式）；還不確定的地方就說不確定。"
+
+
 def owui(payload):
     req = urllib.request.Request(OWUI_URL + "/api/chat/completions", data=json.dumps(payload).encode(), method="POST",
                                  headers={"Authorization": "Bearer " + OWUI_KEY, "Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=300) as r:
         d = json.load(r)
     ch = (d.get("choices") or [{}])[0]
-    return ch.get("message") or {}
+    return ch.get("message") or {}, ch.get("finish_reason")
 
 
 class H(BaseHTTPRequestHandler):
@@ -369,21 +374,33 @@ class H(BaseHTTPRequestHandler):
         self.end_headers()
         out = lambda t: (self.wfile.write(t.encode()), self.wfile.flush())
         try:
-            for _ in range(6):  # 最多 5 輪查詢，再要求作答
-                payload = {"model": OWUI_MODEL, "stream": False, "messages": convo}
-                if CHAT_TOOLS and _ < 5:
+            rounds = final = 0  # 最多 5 輪查詢，再要求作答；答案是空的或漏出工具語法就再要一次
+            while final < 2:
+                if rounds >= 5 or final:
+                    final += 1
+                    if convo[-1]["content"] != FINAL:
+                        convo.append({"role": "user", "content": FINAL})
+                payload = {"model": OWUI_MODEL, "stream": False, "max_tokens": MAX_TOKENS, "messages": convo}
+                if CHAT_TOOLS and not final:
                     payload["tools"] = TOOLS
                 try:
-                    msg = owui(payload)
+                    msg, why = owui(payload)
                 except urllib.error.HTTPError as e:
                     self.log_error("open webui %s: %s", e.code, e.read()[:300])
                     return out(STATUS + ("Open WebUI 拒絕了請求（API key 失效？）" if e.code in (401, 403) else f"Open WebUI 回應 {e.code}") + "\n" + ERR)
                 except Exception as e:
                     self.log_error("open webui failed: %r", e)
-                    return out(STATUS + "連不到 Open WebUI\n" + ERR)
+                    slow = isinstance(getattr(e, "reason", e), TimeoutError)
+                    return out(STATUS + ("Open WebUI 超過 5 分鐘沒有回應（GPU 可能在忙）" if slow else "連不到 Open WebUI") + "\n" + ERR)
                 calls = msg.get("tool_calls") or []
-                if not calls:
-                    return out(msg.get("content") or "")
+                if final or not calls:
+                    text = msg.get("content") or ""
+                    if text.strip() and "<tool_call" not in text and why != "length":
+                        return out(text)
+                    self.log_error("no usable answer: finish_reason=%s keys=%s content=%r", why, sorted(msg), text[:200])
+                    rounds = 5
+                    continue
+                rounds += 1
                 convo.append({"role": "assistant", "content": msg.get("content") or "", "tool_calls": calls})
                 for c in calls:
                     f = c.get("function") or {}
@@ -396,7 +413,7 @@ class H(BaseHTTPRequestHandler):
                     out(STATUS + f"查詢 Prometheus：{str(args.get('query', ''))[:120]}\n")
                     res = run_tool(f.get("name"), args)
                     convo.append({"role": "tool", "tool_call_id": c.get("id", ""), "name": f.get("name"), "content": res})
-            out(STATUS + "查詢次數到上限，沒有得到結論\n" + ERR)
+            out(STATUS + f"模型查完資料卻沒有寫出答案（finish_reason={why}），請再問一次\n" + ERR)
         except (BrokenPipeError, ConnectionResetError):
             pass
 
