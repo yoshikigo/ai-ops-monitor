@@ -16,11 +16,11 @@
 
 ```mermaid
 flowchart TD
-    U["Question:<br/>what is wrong right now?"]:::person --> SRV["os-monitor server<br/>adds the current state as text"]:::code
+    U["Question:<br/>what is wrong right now?"]:::person --> SRV["os-monitor server<br/>adds the current<br/>state as text"]:::code
     PROM[("Prometheus")]:::code -- "58 instant + 6 range queries" --> SRV
     SRV --> M{"Local model<br/>via Open WebUI"}:::local
-    M -- "needs more data<br/>(at most 5 rounds)" --> T["Server runs<br/>query_prometheus"]:::code
-    T -- "min, avg, max, latest" --> M
+    M -- "needs more data<br/>(max 5 rounds)" --> T["Server runs<br/>query_prometheus"]:::code
+    T -- "min, avg,<br/>max, latest" --> M
     T <--> PROM
     M -- "enough data" --> A["Answer and suggested commands"]:::local
     A --> H["Person decides<br/>what to run"]:::person
@@ -76,6 +76,20 @@ The Ollama proxy and CUDA process metrics come from my own small exporters, whic
 ## How good are the answers?
 
 `evals/run_eval.py` gives the assistant 12 incidents with known causes: a disk that filled up in half an hour, a GPU that overheated last night, a container leaking memory, a slow p95 that comes from only 3 requests, and so on. Some have nothing wrong at all.
+
+```mermaid
+flowchart TD
+    S["12 incidents<br/>with known causes"]:::code -- "26 h of raw metrics" --> P[("Temporary<br/>Prometheus")]:::code
+    S -- "question" --> M["Same server and<br/>local model as above"]:::local
+    P <-- "PromQL" --> M
+    M -- "answer +<br/>queries it ran" --> G["Code checks 3 things:<br/>right metric, right cause,<br/>key fact"]:::code
+    G --> V["Pass rate per incident"]:::person
+
+    classDef local fill:#d9f2e3,stroke:#1a7f4b,color:#0b2e1c
+    classDef claude fill:#fde3d3,stroke:#c4562a,color:#4a1d0a
+    classDef person fill:#dbe9ff,stroke:#2f6fdb,color:#0c2450
+    classDef code fill:#eceff3,stroke:#6b7685,color:#1c232c
+```
 
 ```bash
 export OSMON_OWUI_URL=... OSMON_OWUI_KEY=... OSMON_OWUI_MODEL=...
